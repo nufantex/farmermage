@@ -18,6 +18,12 @@ ISSUES: dict[str, list[str]] = {
 }
 URLS = [url for urls in ISSUES.values() for url in urls]
 
+LIST_URL = "https://www.kaofarmers.tw/farmer-colours/epaper/list"
+MAX_VIEWS: dict[str, int] = {
+    "Vol.54": 86733,
+}
+STOP_FILE = ".stop_reached"
+
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -32,6 +38,7 @@ HISTORY_HEADER = ["timestamp", "event", "ok", "total", "vol54_views", "failed", 
 
 VIEW_RE = re.compile(r'fa-eye"\s*>\s*</i>\s*([\d,]+)\s*\u6b21')
 VIEW_RE_FALLBACK = re.compile(r">\s*([\d,]+)\s*\u6b21\s*<")
+LIST_ITEM_RE = re.compile(r'epaper_no">\s*(\d+)\s*</div>.*?epaper_views">[^0-9]*([\d,]+)', re.S)
 SHARE_MARKER = "\u5206\u4eab\u81f3"
 
 
@@ -41,6 +48,23 @@ def extract_views(html: str) -> int | None:
         start = html.find(SHARE_MARKER)
         m = VIEW_RE_FALLBACK.search(html, start if start != -1 else 0)
     return int(m.group(1).replace(",", "")) if m else None
+
+
+def extract_list_views(html: str) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for no, views in LIST_ITEM_RE.findall(html):
+        out[f"Vol.{no}"] = int(views.replace(",", ""))
+    return out
+
+
+def fetch_list_views(client: httpx.Client, list_url: str) -> dict[str, int]:
+    try:
+        r = client.get(list_url)
+        if r.status_code == 200:
+            return extract_list_views(r.text)
+    except httpx.HTTPError:
+        pass
+    return {}
 
 
 def check(client: httpx.Client, url: str, issue: str = "") -> dict:
@@ -88,16 +112,42 @@ def ensure_history_header(history_path: str) -> None:
             csv.writer(f).writerows(upgraded)
 
 
-def main(issues: dict[str, list[str]] = ISSUES) -> bool:
+def main(
+    issues: dict[str, list[str]] = ISSUES,
+    max_views: dict[str, int] = MAX_VIEWS,
+    list_url: str | None = LIST_URL,
+) -> bool:
+    if os.path.exists(STOP_FILE):
+        os.remove(STOP_FILE)
+
     results: list[dict] = []
+    reached_limit = False
+
     with httpx.Client(headers=HEADERS, timeout=TIMEOUT, follow_redirects=True) as client:
+        live_views = fetch_list_views(client, list_url) if (list_url and max_views) else {}
         for issue_name, urls in issues.items():
+            limit = max_views.get(issue_name)
+            if limit is not None and live_views.get(issue_name, -1) >= limit:
+                print(f"[{issue_name}] STOP  {live_views[issue_name]} >= {limit}")
+                reached_limit = True
+                continue
             for url in urls:
                 res = check(client, url, issue=issue_name)
                 results.append(res)
                 views_str = res["views"] if res["views"] is not None else "-"
                 print(f"[{issue_name}] {res['status']:<4}  {views_str:>8}  {url}  {res['error']}")
+                if limit is not None and res["views"] is not None and res["views"] >= limit:
+                    print(f"[{issue_name}] STOP  {res['views']} >= {limit}")
+                    reached_limit = True
+                    break
                 time.sleep(DELAY)
+
+    if reached_limit:
+        with open(STOP_FILE, "w", encoding="utf-8") as f:
+            f.write("1\n")
+
+    if not results:
+        return True
 
     now = datetime.now(ZoneInfo("Asia/Taipei"))
     out = f"views_{now:%Y%m%d_%H%M%S}.csv"

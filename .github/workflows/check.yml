@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: check-status
@@ -44,4 +45,12 @@ jobs:
             git commit -m "chore: update view_history.csv"
             git pull --rebase origin main
             git push origin main
+          fi
+
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f .stop_reached ]; then
+            gh workflow disable check.yml --repo "${{ github.repository }}"
           fi
