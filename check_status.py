@@ -15,10 +15,6 @@ ISSUES: dict[str, list[str]] = {
         "https://www.kaofarmers.tw/farmer-colours/epaper/current-issue",
         *[f"https://www.kaofarmers.tw/farmer-colours/epaper/66/{n}" for n in range(560, 572)],
     ],
-    "Vol.53": [
-        "https://www.kaofarmers.tw/farmer-colours/epaper/65",
-        *[f"https://www.kaofarmers.tw/farmer-colours/epaper/65/{n}" for n in range(548, 560)],
-    ],
 }
 URLS = [url for urls in ISSUES.values() for url in urls]
 
