@@ -11,8 +11,12 @@ from zoneinfo import ZoneInfo
 import httpx
 
 ISSUES: dict[str, list[str]] = {
+    "Vol.55": [
+        "https://www.kaofarmers.tw/farmer-colours/epaper/68",
+        *[f"https://www.kaofarmers.tw/farmer-colours/epaper/68/{n}" for n in range(572, 584)],
+    ],
     "Vol.54": [
-        "https://www.kaofarmers.tw/farmer-colours/epaper/current-issue",
+        "https://www.kaofarmers.tw/farmer-colours/epaper/66",
         *[f"https://www.kaofarmers.tw/farmer-colours/epaper/66/{n}" for n in range(560, 572)],
     ],
 }
@@ -34,7 +38,7 @@ TIMEOUT = 15
 DELAY = 0.5
 RETRIES = 2
 
-HISTORY_HEADER = ["timestamp", "event", "ok", "total", "vol54_views", "failed", "vol53_views"]
+HISTORY_HEADER = ["timestamp", "event", "ok", "total", "vol54_views", "failed", "vol53_views", "vol55_views"]
 
 VIEW_RE = re.compile(r'fa-eye"\s*>\s*</i>\s*([\d,]+)\s*\u6b21')
 VIEW_RE_FALLBACK = re.compile(r">\s*([\d,]+)\s*\u6b21\s*<")
@@ -121,7 +125,7 @@ def main(
         os.remove(STOP_FILE)
 
     results: list[dict] = []
-    reached_limit = False
+    stopped_issues: set[str] = set()
 
     with httpx.Client(headers=HEADERS, timeout=TIMEOUT, follow_redirects=True) as client:
         live_views = fetch_list_views(client, list_url) if (list_url and max_views) else {}
@@ -129,7 +133,7 @@ def main(
             limit = max_views.get(issue_name)
             if limit is not None and live_views.get(issue_name, -1) >= limit:
                 print(f"[{issue_name}] STOP  {live_views[issue_name]} >= {limit}")
-                reached_limit = True
+                stopped_issues.add(issue_name)
                 continue
             for url in urls:
                 res = check(client, url, issue=issue_name)
@@ -138,11 +142,11 @@ def main(
                 print(f"[{issue_name}] {res['status']:<4}  {views_str:>8}  {url}  {res['error']}")
                 if limit is not None and res["views"] is not None and res["views"] >= limit:
                     print(f"[{issue_name}] STOP  {res['views']} >= {limit}")
-                    reached_limit = True
+                    stopped_issues.add(issue_name)
                     break
                 time.sleep(DELAY)
 
-    if reached_limit:
+    if issues and len(stopped_issues) == len(issues):
         with open(STOP_FILE, "w", encoding="utf-8") as f:
             f.write("1\n")
 
@@ -179,6 +183,7 @@ def main(
     ]
     vol54_max = issue_stats.get("Vol.54", (0, 0, None))[2]
     vol53_max = issue_stats.get("Vol.53", (0, 0, None))[2]
+    vol55_max = issue_stats.get("Vol.55", (0, 0, None))[2]
     with open(history, "a", newline="", encoding="utf-8") as f:
         csv.writer(f).writerow([
             f"{now:%Y-%m-%d %H:%M:%S}",
@@ -188,6 +193,7 @@ def main(
             vol54_max if vol54_max is not None else "",
             " ".join(failed),
             vol53_max if vol53_max is not None else "",
+            vol55_max if vol55_max is not None else "",
         ])
     print(f"Appended: {history}")
 
