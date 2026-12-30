@@ -24,6 +24,7 @@ URLS = [url for urls in ISSUES.values() for url in urls]
 
 LIST_URL = "https://www.kaofarmers.tw/farmer-colours/epaper/list"
 MAX_VIEWS: dict[str, int] = {
+    "Vol.55": 82746,
     "Vol.54": 86733,
 }
 STOP_FILE = ".stop_reached"

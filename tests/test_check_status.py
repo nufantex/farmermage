@@ -71,6 +71,7 @@ def main():
     assert len(check_status.ISSUES["Vol.55"]) == 13
     assert len(check_status.ISSUES["Vol.54"]) == 13
     assert len(check_status.URLS) == 26
+    assert check_status.MAX_VIEWS["Vol.55"] == 82746
     assert check_status.MAX_VIEWS["Vol.54"] == 86733
     print("Unit tests passed")
 
@@ -122,11 +123,19 @@ def main():
     assert COUNTERS["68"] == 713
     assert not os.path.exists(check_status.STOP_FILE)
 
-    ok = check_status.main(limit_issues, max_views={"Vol.54": 86733}, list_url=f"{base}/farmer-colours/epaper/list")
+    ok = check_status.main(limit_issues, max_views={"Vol.55": 82746, "Vol.54": 86733}, list_url=f"{base}/farmer-colours/epaper/list")
     assert ok is True
     assert COUNTERS["66"] == 86733
     assert COUNTERS["68"] == 726
     assert not os.path.exists(check_status.STOP_FILE)
+
+    COUNTERS["68"] = 82744
+    ok = check_status.main(limit_issues, max_views={"Vol.55": 82746, "Vol.54": 86733}, list_url=f"{base}/farmer-colours/epaper/list")
+    assert ok is True
+    assert COUNTERS["68"] == 82746
+    assert COUNTERS["66"] == 86733
+    assert os.path.exists(check_status.STOP_FILE)
+    os.remove(check_status.STOP_FILE)
 
     print("Integration tests passed")
     srv.shutdown()
